@@ -19,20 +19,11 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Define your models separately:
-// mistralModel
-// cohereModel
-// geminiModel
-
-// 1. Define State
-
 const State = new StateSchema({
   messages: MessagesValue,
-
   solution_1: new ReducedValue(z.string().default(""), {
     reducer: (current, next) => next,
   }),
-
   solution_2: new ReducedValue(z.string().default(""), {
     reducer: (current, next) => next,
   }),
@@ -54,7 +45,6 @@ const State = new StateSchema({
 });
 
 // 2. Solution Node
-
 const solutionNode: GraphNode<typeof State> = async (state) => {
   const problem = String(state.messages[0]?.content ?? "");
 
@@ -70,7 +60,6 @@ const solutionNode: GraphNode<typeof State> = async (state) => {
 };
 
 // 3. Judge Node
-
 const judgeNode: GraphNode<typeof State> = async (state) => {
 
   const judge = createAgent({
@@ -85,7 +74,6 @@ const judgeNode: GraphNode<typeof State> = async (state) => {
       })
     ),
   });
-
   const judgeResponse = await judge.invoke({
     messages: [
       new HumanMessage(`
@@ -95,16 +83,12 @@ const judgeNode: GraphNode<typeof State> = async (state) => {
         1. Accuracy
         2. Clarity
         3. Efficiency
-
         Problem:
         ${String(state.messages[0]?.content ?? "")}
-
         Solution 1:
         ${state.solution_1}
-
         Solution 2:
         ${state.solution_2}
-
         Give each solution a score between 0 and 10.
         Select the better solution as the winner.
       `),
@@ -117,7 +101,6 @@ const judgeNode: GraphNode<typeof State> = async (state) => {
 };
 
 // 4. Build Graph
-
 const graph = new StateGraph(State)
   .addNode("solution", solutionNode)
   .addNode("judge", judgeNode)
@@ -125,20 +108,15 @@ const graph = new StateGraph(State)
   .addEdge(START, "solution")
   .addEdge("solution", "judge")
   .addEdge("judge", END)
-
   .compile();
 
 // 5. Graph Function
-
 export default async function useGraph(userMessage: string) {
-
   const result = await graph.invoke({
     messages: [new HumanMessage(userMessage)],
   });
-
   return result;
 }
-
 // 6. Health API
 
 app.get("/health", (req, res) => {
@@ -146,9 +124,7 @@ app.get("/health", (req, res) => {
     status: "OK",
   });
 });
-
 // 7. Graph API
-
 app.post("/use-graph", async (req, res) => {
   try {
     const { message } = req.body;
@@ -158,11 +134,8 @@ app.post("/use-graph", async (req, res) => {
         error: "Message is required",
       });
     }
-
     const result = await useGraph(message);
-
     res.status(200).json(result);
-
   } catch (error) {
     console.error(error);
 
@@ -171,7 +144,6 @@ app.post("/use-graph", async (req, res) => {
     });
   }
 });
-
 // 8. Start Server
 
 app.listen(3000, () => {

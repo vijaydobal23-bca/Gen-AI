@@ -6,8 +6,6 @@ import { tool, createAgent } from "langchain";
 import * as z from "zod";
 
 config();
-
-// Email tool
 const emailTool = tool(
   async ({ to, subject, html, text }) => {
     console.log("Sending email to:", to);
@@ -27,14 +25,11 @@ const emailTool = tool(
     }),
   }
 );
-
-// Gemini model
 const llm = new ChatGoogleGenerativeAI({
   apiKey: process.env.GEMINI_API_KEY,
   model: "gemini-2.5-flash",
 });
 
-// Agent
 const agent = createAgent({
   model: llm,
   tools: [emailTool],
@@ -54,8 +49,6 @@ const agent = createAgent({
     Never invent a recipient email address.
   `,
 });
-
-
 const response = await agent.invoke({
   messages: [
     {
@@ -65,7 +58,6 @@ const response = await agent.invoke({
   ],
 });
 
-// Output
 console.log("\nAgent Response:");
 
 console.log(

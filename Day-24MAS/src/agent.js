@@ -1,38 +1,170 @@
-import { createAgent } from "langchain";
-import { gemini } from "./ai.model.js";
-import { researchTool } from "./reasearch.agent.js";
-import { codeTool } from "./code.agent.js";
-import { reviewTool } from "./review.agent.js";
+import { StateGraph, Annotation, START, END } from "@langchain/langgraph";
+import { gemini, mistralai, cohere } from "./ai.model.js";
 
-const systemPrompt = `You are the primary orchestrator agent. You receive complex
-tasks from the user and coordinate specialist sub-agents to complete them.
-
-You have three tools:
-- research_agent: use when you need facts, information, or data
-- code_agent: use when you need to write or generate code
-- review_agent: use when you need to verify, check, or validate content
-
-Your job is to:
-1. Break the task into subtasks
-2. Delegate each subtask to the right specialist agent
-3. Use the review_agent to verify important outputs
-4. Assemble and return a complete, high-quality final answer
-
-Always review code before returning it. Always verify facts when accuracy matters.`;
-
-const primaryAgent = createAgent({
-  model: gemini,
-  tools: [researchTool, codeTool, reviewTool],
-  systemPrompt,
+/**
+ * -------------------------------------------------------------
+ * 1. LangGraph Multi-Agent State Definition
+ * -------------------------------------------------------------
+ * Shared state passed across all specialized agents in the graph.
+ */
+export const AgentState = Annotation.Root({
+  task: Annotation({
+    reducer: (prev, next) => next ?? prev,
+    default: () => "",
+  }),
+  plan: Annotation({
+    reducer: (prev, next) => next ?? prev,
+    default: () => "",
+  }),
+  research: Annotation({
+    reducer: (prev, next) => next ?? prev,
+    default: () => "",
+  }),
+  code: Annotation({
+    reducer: (prev, next) => next ?? prev,
+    default: () => "",
+  }),
+  review: Annotation({
+    reducer: (prev, next) => next ?? prev,
+    default: () => "",
+  }),
+  finalResponse: Annotation({
+    reducer: (prev, next) => next ?? prev,
+    default: () => "",
+  }),
 });
 
-export async function runAgent(input) {
-  const result = await primaryAgent.invoke({
-    messages: [{ role: "user", content: input }],
-  });
-  const last = result.messages.at(-1);
-  return typeof last?.content === "string" ? last.content : JSON.stringify(last?.content ?? "");
+/**
+ * -------------------------------------------------------------
+ * 2. Specialized Agent Nodes
+ * -------------------------------------------------------------
+ */
+
+// Agent 1 (Main Agent / Orchestrator): Gemini Supervisor (Planning)
+export async function supervisorNode(state) {
+  console.log("\n[1. Gemini Main Agent] Planning & Task Decomposition...");
+  const prompt = `You are the primary orchestrator agent in a multi-agent system.
+Your job is to receive the user's task and create a concise plan for your specialist sub-agents:
+- Research Agent (Mistral): Gather technical context, specifications, and edge cases.
+- Code Agent (Cohere): Implement the clean, production-ready solution.
+- Review Agent (Mistral): Validate correctness, edge cases, and security.
+
+Task from user:
+${state.task}
+
+Provide a clear, concise bullet-point breakdown and requirements for each sub-agent.`;
+
+  const response = await gemini.invoke(prompt);
+  return { plan: response.content };
 }
 
-export { primaryAgent };
-export default primaryAgent;
+// Agent 2: Mistral Research Agent
+export async function researchNode(state) {
+  console.log("[2. Mistral Agent] Conducting Technical Research & Edge Cases...");
+  const prompt = `You are the specialized Research Agent.
+Provide a concise, focused technical research summary covering key requirements, algorithms, and critical edge cases.
+
+Original Task:
+${state.task}
+
+Orchestrator Plan:
+${state.plan}
+
+Be concise, accurate, and direct to guide the coding agent effectively.`;
+
+  const response = await mistralai.invoke(prompt);
+  return { research: response.content };
+}
+
+// Agent 3: Cohere Code Generation Agent
+export async function codeNode(state) {
+  console.log("[3. Cohere Agent] Generating Code Implementation...");
+  const prompt = `You are the specialized Code Generation Agent.
+Write clean, efficient, and well-structured code addressing all requirements and edge cases.
+
+Original Task:
+${state.task}
+
+Research & Edge Cases:
+${state.research}
+
+Provide the code implementation with brief explanations.`;
+
+  const response = await cohere.invoke(prompt);
+  return { code: response.content };
+}
+
+// Agent 4: Mistral Review & QA Agent
+export async function reviewNode(state) {
+  console.log("[4. Mistral Agent] Reviewing Code & Verifying Correctness...");
+  const prompt = `You are the specialized Review & Quality Assurance Agent.
+Critically review the generated code for correctness, security, logic errors, and edge cases.
+
+Original Task:
+${state.task}
+
+Generated Code:
+${state.code}
+
+Research Context:
+${state.research}
+
+Provide a concise, actionable review pointing out strengths and any recommended improvements.`;
+
+  const response = await mistralai.invoke(prompt);
+  return { review: response.content };
+}
+
+// Agent 1 (Main Agent / Final Synthesizer): Gemini Orchestrator (Synthesis)
+export async function orchestratorNode(state) {
+  console.log("[5. Gemini Main Agent] Synthesizing Final Verified Output...");
+  const prompt = `You are the primary orchestrator agent.
+Review the work done by your specialist sub-agents and assemble the final, high-quality answer for the user.
+
+Original Task:
+${state.task}
+
+Research Findings:
+${state.research}
+
+Generated Code:
+${state.code}
+
+Review & QA Feedback:
+${state.review}
+
+Synthesize everything into a complete, polished, and fully verified final response for the user.`;
+
+  const response = await gemini.invoke(prompt);
+  return { finalResponse: response.content };
+}
+
+/**
+ * -------------------------------------------------------------
+ * 3. LangGraph Workflow Construction
+ * -------------------------------------------------------------
+ */
+const workflow = new StateGraph(AgentState)
+  .addNode("supervisor", supervisorNode)
+  .addNode("researcher", researchNode)
+  .addNode("coder", codeNode)
+  .addNode("reviewer", reviewNode)
+  .addNode("orchestrator", orchestratorNode)
+  .addEdge(START, "supervisor")
+  .addEdge("supervisor", "researcher")
+  .addEdge("researcher", "coder")
+  .addEdge("coder", "reviewer")
+  .addEdge("reviewer", "orchestrator")
+  .addEdge("orchestrator", END);
+
+export const multiAgentGraph = workflow.compile();
+
+/**
+ * Helper to invoke the multi-agent graph with user input
+ */
+export async function runAgent(input) {
+  const result = await multiAgentGraph.invoke({ task: input });
+  return result.finalResponse;
+}
+
+export default multiAgentGraph;

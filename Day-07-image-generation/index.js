@@ -21,7 +21,7 @@ async function generateImage() {
 
         fs.writeFileSync("cat.png", buffer);
 
-        console.log("✅ Image saved as cat.png");
+        console.log(" Image saved as cat.png");
       }
     }
   } catch (error) {

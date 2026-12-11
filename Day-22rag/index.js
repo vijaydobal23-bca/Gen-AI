@@ -6,15 +6,10 @@ import { Pinecone } from '@pinecone-database/pinecone'
 import fs from 'fs';
 dotenv.config();
 
-
-
-
 const pc = new Pinecone({ apiKey: process.env.PINECONE_API_KEY });
 const index = pc.index("cohort2");
 let dataBuffer = fs.readFileSync('./story.pdf');
 console.log(dataBuffer);
-
-
 const parser = new PDFParse({
   data:dataBuffer
 })
@@ -24,7 +19,6 @@ const embeddings = new MistralAIEmbeddings({
     apiKey: process.env.MISTRAL_API_KEY,
     model: "mistral-embed"
 })
-
 
 const splitter = new RecursiveCharacterTextSplitter({
     chunkSize: 500,
@@ -48,15 +42,11 @@ const docs = await Promise.all(chunks.map(async (chunk) => {
 //         }
 //     }))
 // })
-
 const queryEmbedding = await embeddings.embedQuery("explain narendra modies A Journey Beyond Home");
-
 console.log(queryEmbedding)
-
 const result = await index.query({
     vector: queryEmbedding,
     topK: 2,
     includeMetadata: true
 })
-
 console.log(JSON.stringify(result));

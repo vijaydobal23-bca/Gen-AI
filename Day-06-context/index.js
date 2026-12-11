@@ -1,23 +1,18 @@
 import OpenAI from "openai";
 import dotenv from "dotenv";
-
 dotenv.config();
 
 const model = "openai/gpt-4o-mini";
-
 const openAiModel = new OpenAI({
   apiKey: process.env.OPEN_AI_KEY,
   baseURL: "https://models.github.ai/inference",
 });
-
 let context = [
   {
     role:"system",
     content:"answer short and simple",
   }
 ];
-
-
 async function aiAnswer(prompt) {
   try {
     context.push({
@@ -43,13 +38,11 @@ async function aiAnswer(prompt) {
 }
 
 process.stdout.write("Enter prompt: ");
-
 process.stdin.on("data", (data) => {
   const prompt = data.toString().trim();
 
   if (prompt.toLowerCase() === "exit") {
     process.exit(0);
   }
-
   aiAnswer(prompt);
 });

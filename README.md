@@ -1,3 +1,3 @@
 # Gen-AI
-Generative ai Tutorial 
+Generative ai 
 Vijay Singh Dobal
